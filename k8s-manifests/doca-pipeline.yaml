@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doca-pipeline
+  namespace: doca-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: doca-pipeline
+  template:
+    metadata:
+      labels:
+        app: doca-pipeline
+    spec:
+      hostNetwork: true
+      containers:
+      - name: eth-processor
+        image: localhost/doca-eth:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          while true; do
+            echo "Processing network packets..."
+            doca_eth_txq_send_ethernet_frames -d mlx5_0 -m FF:FF:FF:FF:FF:FF -l 60
+            # Save packet data to shared volume for compression
+            echo "Packet processed at $(date)" >> /shared/network-data.txt
+            sleep 10
+          done
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+        - name: dev-infiniband
+          mountPath: /dev/infiniband
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+      - name: compression-processor
+        image: localhost/doca-compress:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          while true; do
+            if [ -f /shared/network-data.txt ]; then
+              echo "Compressing network data..."
+              doca_compress_deflate -p 000c:01:00.0 -f /shared/network-data.txt -o /shared/compressed-$(date +%s).dat -l 60
+              # Clear processed data
+              > /shared/network-data.txt
+            fi
+            sleep 5
+          done
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+      volumes:
+      - name: shared-data
+        emptyDir: {}
+      - name: dev-infiniband
+        hostPath:
+          path: /dev/infiniband
+      - name: doca-libs
+        hostPath:
+          path: /opt/mellanox
+      - name: system-libs
+        hostPath:
+          path: /lib
+      nodeSelector:
+        kubernetes.io/hostname: nv-arm01

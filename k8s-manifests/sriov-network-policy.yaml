@@ -1,0 +1,15 @@
+apiVersion: sriovnetwork.openshift.io/v1
+kind: SriovNetworkNodePolicy
+metadata:
+  name: doca-sriov-policy
+  namespace: sriov-network-operator
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: "nv-arm01"
+  numVfs: 2
+  nicSelector:
+    deviceID: "a2d6"
+    vendor: "15b3"
+    pfNames: ["enP12p1s0f0np0"]
+  deviceType: netdevice
+  isRdma: true

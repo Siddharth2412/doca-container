@@ -1,0 +1,131 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doca-pipeline-sriov
+  namespace: doca-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: doca-pipeline-sriov
+  template:
+    metadata:
+      labels:
+        app: doca-pipeline-sriov
+      annotations:
+        k8s.v1.cni.cncf.io/networks: doca-sriov-network
+    spec:
+      hostNetwork: false  # Use SR-IOV networking instead
+      containers:
+      - name: eth-processor
+        image: localhost/doca-eth:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          echo "Starting SR-IOV enabled ETH processor..."
+          # Wait for SR-IOV interface to be ready
+          sleep 10
+          
+          # Find the SR-IOV interface
+          SRIOV_IF=$(ip link show | grep -E "net[0-9]+" | head -1 | cut -d: -f2 | tr -d ' ')
+          echo "Using SR-IOV interface: $SRIOV_IF"
+          
+          counter=0
+          while true; do
+            echo "=== SR-IOV Network Processing Cycle $counter ==="
+            
+            # Process network packets via SR-IOV VF
+            echo "Sending Ethernet frames via SR-IOV..."
+            doca_eth_txq_send_ethernet_frames -d mlx5_2 -m FF:FF:FF:FF:FF:FF -l 60 > /shared/sriov-eth-output-$counter.log 2>&1
+            
+            # Send batch packets
+            echo "Sending batch frames via SR-IOV..."
+            doca_eth_txq_batch_send_ethernet_frames -d mlx5_2 -l 60 >> /shared/sriov-eth-output-$counter.log 2>&1
+            
+            # Create enhanced data for compression
+            echo "SR-IOV network processing completed at $(date)" > /shared/sriov-network-data-$counter.txt
+            echo "VF Interface: $SRIOV_IF" >> /shared/sriov-network-data-$counter.txt
+            echo "Processing cycle: $counter" >> /shared/sriov-network-data-$counter.txt
+            
+            # Signal compression
+            echo "$counter" > /shared/sriov-ready-for-compression
+            
+            counter=$((counter + 1))
+            sleep 15
+          done
+        securityContext:
+          privileged: true
+          capabilities:
+            add: ["NET_ADMIN", "NET_RAW"]
+        resources:
+          requests:
+            nvidia.com/mlnx_bf: 1
+          limits:
+            nvidia.com/mlnx_bf: 1
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+      
+      - name: compression-processor
+        image: localhost/doca-compress:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          echo "Starting SR-IOV compression processor..."
+          while true; do
+            if [ -f /shared/sriov-ready-for-compression ]; then
+              cycle=$(cat /shared/sriov-ready-for-compression)
+              echo "=== SR-IOV Compression Processing Cycle $cycle ==="
+              
+              if [ -f /shared/sriov-network-data-$cycle.txt ]; then
+                echo "Compressing SR-IOV network data from cycle $cycle..."
+                doca_compress_deflate -p 000c:01:00.0 -f /shared/sriov-network-data-$cycle.txt -o /shared/sriov-compressed-data-$cycle.dat -l 60
+                
+                echo "Verifying SR-IOV compression..."
+                doca_decompress_deflate -p 000c:01:00.0 -f /shared/sriov-compressed-data-$cycle.dat -o /shared/sriov-verified-$cycle.txt -l 60
+                
+                # Enhanced metrics for SR-IOV
+                echo "SR-IOV Compression Results:"
+                echo "Original size: $(wc -c < /shared/sriov-network-data-$cycle.txt) bytes"
+                echo "Compressed size: $(wc -c < /shared/sriov-compressed-data-$cycle.dat) bytes"
+                echo "Compression ratio: $(echo "scale=2; $(wc -c < /shared/sriov-compressed-data-$cycle.dat) * 100 / $(wc -c < /shared/sriov-network-data-$cycle.txt)" | bc)%"
+                
+                rm -f /shared/sriov-network-data-$cycle.txt /shared/sriov-ready-for-compression
+              fi
+            fi
+            sleep 5
+          done
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+          
+      volumes:
+      - name: shared-data
+        emptyDir:
+          sizeLimit: 2Gi
+      - name: doca-libs
+        hostPath:
+          path: /opt/mellanox
+      - name: system-libs
+        hostPath:
+          path: /lib
+      nodeSelector:
+        kubernetes.io/hostname: nv-arm01

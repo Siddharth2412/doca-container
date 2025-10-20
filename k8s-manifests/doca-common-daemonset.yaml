@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: doca-common-daemonset
+  namespace: doca-system
+  labels:
+    app: doca-common
+spec:
+  selector:
+    matchLabels:
+      app: doca-common
+  template:
+    metadata:
+      labels:
+        app: doca-common
+    spec:
+      hostNetwork: true
+      containers:
+      - name: doca-common
+        image: doca-common:latest
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args: ["-c", "while true; do echo 'DOCA Common running...'; doca_pe_polling; sleep 60; done"]
+        securityContext:
+          privileged: true
+        resources:
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      nodeSelector:
+        hardware: "bluefield"  # Only on BlueField nodes
+      tolerations:
+      - key: "hardware"
+        operator: "Equal"
+        value: "doca"
+        effect: "NoSchedule"

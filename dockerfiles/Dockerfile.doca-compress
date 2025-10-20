@@ -1,0 +1,32 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    pciutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy compression binaries
+COPY binaries/doca_compress_deflate /usr/local/bin/
+COPY binaries/doca_decompress_deflate /usr/local/bin/
+
+RUN chmod +x /usr/local/bin/doca_* && mkdir -p /data
+
+# Create startup script with proper escaping
+RUN echo '#!/bin/bash' > /start-compress.sh && \
+    echo 'echo "DOCA Compression Container Started"' >> /start-compress.sh && \
+    echo 'echo "Available compression applications:"' >> /start-compress.sh && \
+    echo 'echo "  doca_compress_deflate - Compress files using DEFLATE"' >> /start-compress.sh && \
+    echo 'echo "  doca_decompress_deflate - Decompress DEFLATE files"' >> /start-compress.sh && \
+    echo 'echo ""' >> /start-compress.sh && \
+    echo 'echo "Usage examples:"' >> /start-compress.sh && \
+    echo 'echo "  doca_compress_deflate -p 000c:01:00.0 -f /data/input.txt -o /data/output.dat -l 60"' >> /start-compress.sh && \
+    echo 'echo "  doca_decompress_deflate -p 000c:01:00.0 -f /data/input.dat -o /data/output.txt -l 60"' >> /start-compress.sh && \
+    echo 'echo ""' >> /start-compress.sh && \
+    echo 'if [ "$1" = "interactive" ]; then' >> /start-compress.sh && \
+    echo '    exec /bin/bash' >> /start-compress.sh && \
+    echo 'else' >> /start-compress.sh && \
+    echo '    exec "$@"' >> /start-compress.sh && \
+    echo 'fi' >> /start-compress.sh && \
+    chmod +x /start-compress.sh
+
+ENTRYPOINT ["/start-compress.sh"]
+CMD ["doca_compress_deflate", "-h"]

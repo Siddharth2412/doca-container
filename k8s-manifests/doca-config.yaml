@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: doca-config
+  namespace: doca-system
+data:
+  mlx5_device: "mlx5_0"
+  pci_address: "000c:01:00.0"
+  log_level: "60"
+  eth_mac_address: "FF:FF:FF:FF:FF:FF"

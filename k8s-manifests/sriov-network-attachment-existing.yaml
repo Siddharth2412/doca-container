@@ -1,0 +1,14 @@
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: doca-sriov-network
+  namespace: doca-system
+spec:
+  config: |
+    {
+      "type": "sriov",
+      "cniVersion": "0.3.1",
+      "name": "doca-sriov-network",
+      "spoofchk": "off",
+      "trust": "on"
+    }

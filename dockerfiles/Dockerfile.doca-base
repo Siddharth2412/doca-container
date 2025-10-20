@@ -1,0 +1,16 @@
+FROM ubuntu:22.04
+
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y \
+    infiniband-diags \
+    pciutils \
+    net-tools \
+    iproute2 \
+    libibverbs1 \
+    libibverbs-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create directories
+RUN mkdir -p /usr/local/bin/doca /data
+
+WORKDIR /usr/local/bin/doca

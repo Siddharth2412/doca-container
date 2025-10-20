@@ -1,0 +1,51 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: doca-pipeline-metrics
+  namespace: doca-system
+spec:
+  selector:
+    app: doca-pipeline-enhanced
+  ports:
+  - name: metrics
+    port: 8080
+    targetPort: 8080
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doca-metrics-collector
+  namespace: doca-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: doca-metrics
+  template:
+    metadata:
+      labels:
+        app: doca-metrics
+    spec:
+      containers:
+      - name: metrics
+        image: localhost/doca-eth:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          while true; do
+            echo "$(date): Pipeline throughput analysis"
+            echo "Compressed files: $(find /shared -name 'compressed-data-*.dat' | wc -l)"
+            echo "Total storage: $(du -sh /shared)"
+            echo "Average compression: $(find /shared -name 'compressed-data-*.dat' -exec wc -c {} \; | awk '{sum+=$1; n++} END {print sum/n " bytes average"}')"
+            sleep 60
+          done > /shared/metrics.log
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+      volumes:
+      - name: shared-data
+        persistentVolumeClaim:
+          claimName: doca-pipeline-storage

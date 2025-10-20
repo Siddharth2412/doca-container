@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doca-eth-working
+  namespace: doca-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: doca-eth-working
+  template:
+    metadata:
+      labels:
+        app: doca-eth-working
+    spec:
+      hostNetwork: true
+      containers:
+      - name: doca-eth
+        image: localhost/doca-eth:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args: ["-c", "while true; do sleep 30; done"]
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: dev-infiniband
+          mountPath: /dev/infiniband
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+      volumes:
+      - name: dev-infiniband
+        hostPath:
+          path: /dev/infiniband
+      - name: doca-libs
+        hostPath:
+          path: /opt/mellanox
+      - name: system-libs
+        hostPath:
+          path: /lib
+      nodeSelector:
+        kubernetes.io/hostname: nv-arm01

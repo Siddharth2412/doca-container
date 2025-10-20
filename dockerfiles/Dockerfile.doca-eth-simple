@@ -1,0 +1,18 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    infiniband-diags \
+    pciutils \
+    net-tools \
+    libibverbs1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy ETH binaries
+COPY binaries/doca_eth_txq_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_eth_txq_batch_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_eth_txq_lso_send_ethernet_frames /usr/local/bin/
+
+RUN chmod +x /usr/local/bin/doca_*
+
+WORKDIR /usr/local/bin
+CMD ["/bin/bash"]

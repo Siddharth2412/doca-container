@@ -1,0 +1,6 @@
+binaries/*
+data/*
+exported-images/*
+thesis-results/*
+
+*.csv

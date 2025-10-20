@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doca-eth-deployment
+  namespace: doca-system
+  labels:
+    app: doca-eth
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: doca-eth
+  template:
+    metadata:
+      labels:
+        app: doca-eth
+    spec:
+      hostNetwork: true
+      hostPID: true
+      containers:
+      - name: doca-eth
+        image: localhost/doca-eth:latest  # Fixed image name
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args: ["-c", "while true; do sleep 30; done"]
+        securityContext:
+          privileged: true
+          capabilities:
+            add: ["ALL"]
+        volumeMounts:
+        - name: dev-infiniband
+          mountPath: /dev/infiniband
+        - name: sys-class-net
+          mountPath: /sys/class/net
+          readOnly: true
+        - name: dev-hugepages
+          mountPath: /dev/hugepages
+        resources:
+          limits:
+            memory: "2Gi"
+            cpu: "2"
+          requests:
+            memory: "1Gi" 
+            cpu: "1"
+      volumes:
+      - name: dev-infiniband
+        hostPath:
+          path: /dev/infiniband
+      - name: sys-class-net
+        hostPath:
+          path: /sys/class/net
+      - name: dev-hugepages
+        hostPath:
+          path: /dev/hugepages
+      nodeSelector:
+        kubernetes.io/hostname: nv-arm01
+      tolerations:
+      - key: "hardware"
+        operator: "Equal"
+        value: "doca"
+        effect: "NoSchedule"

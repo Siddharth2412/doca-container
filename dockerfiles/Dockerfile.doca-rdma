@@ -1,0 +1,39 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    infiniband-diags \
+    libibverbs1 \
+    libibverbs-dev \
+    pciutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy RDMA binaries (if they exist)
+COPY binaries/doca_rdma_send /usr/local/bin/ 2>/dev/null || echo "RDMA send not available"
+COPY binaries/doca_rdma_receive /usr/local/bin/ 2>/dev/null || echo "RDMA receive not available"
+
+RUN chmod +x /usr/local/bin/doca_* 2>/dev/null || true
+
+RUN cat > /start-rdma.sh << 'SCRIPT'
+#!/bin/bash
+echo "DOCA RDMA Container Started"
+echo "Available RDMA applications:"
+if [ -f "/usr/local/bin/doca_rdma_send" ]; then
+    echo "  doca_rdma_send - RDMA send operations"
+fi
+if [ -f "/usr/local/bin/doca_rdma_receive" ]; then
+    echo "  doca_rdma_receive - RDMA receive operations"
+fi
+echo ""
+echo "Usage example:"
+echo "  doca_rdma_send -d mlx5_0 -s 'Hello RDMA' -l 60"
+echo ""
+if [ "$1" = "interactive" ]; then
+    exec /bin/bash
+else
+    exec "$@"
+fi
+SCRIPT
+
+RUN chmod +x /start-rdma.sh
+ENTRYPOINT ["/start-rdma.sh"]
+CMD ["/bin/bash"]

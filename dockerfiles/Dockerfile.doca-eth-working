@@ -1,0 +1,22 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    infiniband-diags \
+    pciutils \
+    net-tools \
+    libibverbs1 \
+    libnuma1 \
+    libstdc++6 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY binaries/doca_eth_txq_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_eth_txq_batch_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_eth_txq_lso_send_ethernet_frames /usr/local/bin/
+
+RUN chmod +x /usr/local/bin/doca_*
+
+# Set correct library path for aarch64
+ENV LD_LIBRARY_PATH="/opt/mellanox/doca/lib/aarch64-linux-gnu:/opt/mellanox/dpdk/lib/aarch64-linux-gnu:/lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu"
+
+WORKDIR /usr/local/bin
+CMD ["/bin/bash"]

@@ -1,0 +1,115 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doca-pipeline-sriov-enabled
+  namespace: doca-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: doca-pipeline-sriov-enabled
+  template:
+    metadata:
+      labels:
+        app: doca-pipeline-sriov-enabled
+      annotations:
+        k8s.v1.cni.cncf.io/networks: doca-sriov-network
+    spec:
+      containers:
+      - name: eth-processor
+        image: localhost/doca-eth:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          echo "Starting SR-IOV ETH processor with dpu_sriov_net..."
+          counter=0
+          while true; do
+            echo "=== SR-IOV Processing Cycle $counter ==="
+            
+            # Try VF devices first, then fall back to PF
+            VF_SUCCESS=false
+            for device in mlx5_2 mlx5_3 mlx5_4 mlx5_5 mlx5_6 mlx5_7 mlx5_8 mlx5_9; do
+              if doca_eth_txq_send_ethernet_frames -d $device -m FF:FF:FF:FF:FF:FF -l 60 > /shared/sriov-$counter.log 2>&1; then
+                echo "SUCCESS: Used VF device $device"
+                VF_SUCCESS=true
+                VF_USED=$device
+                break
+              fi
+            done
+            
+            # Fallback to PF if VFs don't work
+            if [ "$VF_SUCCESS" = false ]; then
+              echo "VFs failed, using PF mlx5_0"
+              doca_eth_txq_send_ethernet_frames -d mlx5_0 -m FF:FF:FF:FF:FF:FF -l 60 > /shared/sriov-$counter.log 2>&1
+              VF_USED="mlx5_0"
+            fi
+            
+            # Create data for compression
+            echo "SR-IOV processing at $(date)" > /shared/sriov-data-$counter.txt
+            echo "Device used: $VF_USED" >> /shared/sriov-data-$counter.txt
+            echo "Cycle: $counter" >> /shared/sriov-data-$counter.txt
+            echo "$counter" > /shared/sriov-ready
+            
+            counter=$((counter + 1))
+            sleep 15
+          done
+        securityContext:
+          privileged: true
+        resources:
+          requests:
+            openshift.io/dpu_sriov_net: 1
+          limits:
+            openshift.io/dpu_sriov_net: 1
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+      
+      - name: compression-processor
+        image: localhost/doca-compress:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          while true; do
+            if [ -f /shared/sriov-ready ]; then
+              cycle=$(cat /shared/sriov-ready)
+              if [ -f /shared/sriov-data-$cycle.txt ]; then
+                echo "Compressing SR-IOV data cycle $cycle..."
+                doca_compress_deflate -p 000c:01:00.0 -f /shared/sriov-data-$cycle.txt -o /shared/sriov-compressed-$cycle.dat -l 60
+                rm -f /shared/sriov-data-$cycle.txt /shared/sriov-ready
+              fi
+            fi
+            sleep 5
+          done
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+          
+      volumes:
+      - name: shared-data
+        emptyDir: {}
+      - name: doca-libs
+        hostPath:
+          path: /opt/mellanox
+      - name: system-libs
+        hostPath:
+          path: /lib
+      nodeSelector:
+        kubernetes.io/hostname: nv-arm01

@@ -1,0 +1,49 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: doca-compression-job-working
+  namespace: doca-system
+spec:
+  template:
+    spec:
+      hostNetwork: true
+      restartPolicy: Never
+      containers:
+      - name: doca-compress
+        image: localhost/doca-compress:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          echo "Starting compression job..."
+          echo "Sample data for compression test" > /data/input.txt
+          echo "Running compression..."
+          doca_compress_deflate -p 000c:01:00.0 -f /data/input.txt -o /data/compressed.dat -l 60
+          echo "Running decompression..."
+          doca_decompress_deflate -p 000c:01:00.0 -f /data/compressed.dat -o /data/output.txt -l 60
+          echo "Job completed successfully"
+          cat /data/output.txt
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: data-volume
+          mountPath: /data
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+      volumes:
+      - name: data-volume
+        emptyDir: {}
+      - name: doca-libs
+        hostPath:
+          path: /opt/mellanox
+      - name: system-libs
+        hostPath:
+          path: /lib
+      nodeSelector:
+        kubernetes.io/hostname: nv-arm01
+  backoffLimit: 2

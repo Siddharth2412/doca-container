@@ -1,0 +1,19 @@
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: doca-sriov-network
+  namespace: doca-system
+spec:
+  config: |
+    {
+      "type": "sriov",
+      "cniVersion": "0.3.1",
+      "name": "doca-sriov-network",
+      "ipam": {
+        "type": "host-local",
+        "subnet": "192.168.100.0/24",
+        "rangeStart": "192.168.100.10",
+        "rangeEnd": "192.168.100.100",
+        "gateway": "192.168.100.1"
+      }
+    }

@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: metrics-script
+  namespace: doca-system
+data:
+  metrics.sh: |
+    #!/bin/bash
+    while true; do
+      echo "$(date): ETH packets: $(find /shared -name 'eth-output-*.log' | wc -l)"
+      echo "$(date): Compressed files: $(find /shared -name 'compressed-data-*.dat' | wc -l)"
+      echo "$(date): Storage usage: $(du -sh /shared)"
+      sleep 60
+    done

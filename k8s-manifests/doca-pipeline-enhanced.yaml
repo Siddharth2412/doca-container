@@ -1,0 +1,145 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doca-pipeline-enhanced
+  namespace: doca-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: doca-pipeline-enhanced
+  template:
+    metadata:
+      labels:
+        app: doca-pipeline-enhanced
+    spec:
+      hostNetwork: true
+      containers:
+      - name: eth-processor
+        image: localhost/doca-eth:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          echo "Starting ETH processor..."
+          counter=0
+          while true; do
+            echo "=== Network Processing Cycle $counter ==="
+            
+            # Process network packets
+            echo "Sending Ethernet frames..."
+            doca_eth_txq_send_ethernet_frames -d mlx5_0 -m FF:FF:FF:FF:FF:FF -l 60 > /shared/eth-output-$counter.log 2>&1
+            
+            # Send batch packets for higher throughput
+            echo "Sending batch frames..."
+            doca_eth_txq_batch_send_ethernet_frames -d mlx5_0 -l 60 >> /shared/eth-output-$counter.log 2>&1
+            
+            # Create data for compression
+            echo "Network processing completed at $(date)" > /shared/network-data-$counter.txt
+            echo "Packets sent: $(grep -c 'successfully' /shared/eth-output-$counter.log)" >> /shared/network-data-$counter.txt
+            echo "Processing cycle: $counter" >> /shared/network-data-$counter.txt
+            
+            # Signal compression container
+            echo "$counter" > /shared/ready-for-compression
+            
+            counter=$((counter + 1))
+            sleep 15
+          done
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+        - name: dev-infiniband
+          mountPath: /dev/infiniband
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+      
+      - name: compression-processor
+        image: localhost/doca-compress:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          echo "Starting compression processor..."
+          while true; do
+            if [ -f /shared/ready-for-compression ]; then
+              cycle=$(cat /shared/ready-for-compression)
+              echo "=== Compression Processing Cycle $cycle ==="
+              
+              # Compress network data if available
+              if [ -f /shared/network-data-$cycle.txt ]; then
+                echo "Compressing network data from cycle $cycle..."
+                doca_compress_deflate -p 000c:01:00.0 -f /shared/network-data-$cycle.txt -o /shared/compressed-data-$cycle.dat -l 60
+                
+                # Verify compression by decompressing
+                echo "Verifying compression..."
+                doca_decompress_deflate -p 000c:01:00.0 -f /shared/compressed-data-$cycle.dat -o /shared/verified-$cycle.txt -l 60
+                
+                # Show results
+                echo "Original size: $(wc -c < /shared/network-data-$cycle.txt) bytes"
+                echo "Compressed size: $(wc -c < /shared/compressed-data-$cycle.dat) bytes"
+                echo "Verified size: $(wc -c < /shared/verified-$cycle.txt) bytes"
+                
+                # Clean up processed data
+                rm -f /shared/network-data-$cycle.txt /shared/ready-for-compression
+              fi
+            fi
+            sleep 5
+          done
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+          
+      - name: monitor
+        image: localhost/doca-eth:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          echo "Starting pipeline monitor..."
+          while true; do
+            echo "=== Pipeline Status at $(date) ==="
+            echo "Files in shared storage:"
+            ls -la /shared/ | head -10
+            echo "Recent processing:"
+            tail -5 /shared/eth-output-*.log 2>/dev/null || echo "No ETH logs yet"
+            echo "Compression status:"
+            ls -la /shared/compressed-data-*.dat 2>/dev/null | tail -3 || echo "No compressed files yet"
+            echo "================================"
+            sleep 30
+          done
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+          
+      volumes:
+      - name: shared-data
+        emptyDir:
+          sizeLimit: 1Gi
+      - name: dev-infiniband
+        hostPath:
+          path: /dev/infiniband
+      - name: doca-libs
+        hostPath:
+          path: /opt/mellanox
+      - name: system-libs
+        hostPath:
+          path: /lib
+      nodeSelector:
+        kubernetes.io/hostname: nv-arm01

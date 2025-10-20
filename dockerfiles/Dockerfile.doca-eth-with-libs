@@ -1,0 +1,31 @@
+FROM ubuntu:22.04
+
+# Install DOCA runtime dependencies
+RUN apt-get update && apt-get install -y \
+    wget \
+    gnupg2 \
+    software-properties-common \
+    && rm -rf /var/lib/apt/lists/*
+
+# Add NVIDIA DOCA repository
+RUN wget -qO - https://repo.download.nvidia.com/mellanox/DOCA/GPG-KEY-Mellanox | apt-key add - && \
+    echo "deb [arch=arm64] https://repo.download.nvidia.com/mellanox/DOCA/ubuntu2204/arm64 /" > /etc/apt/sources.list.d/doca.list
+
+# Install DOCA runtime libraries
+RUN apt-get update && apt-get install -y \
+    doca-runtime \
+    infiniband-diags \
+    pciutils \
+    net-tools \
+    libibverbs1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy ETH binaries
+COPY binaries/doca_eth_txq_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_eth_txq_batch_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_eth_txq_lso_send_ethernet_frames /usr/local/bin/
+
+RUN chmod +x /usr/local/bin/doca_*
+
+WORKDIR /usr/local/bin
+CMD ["/bin/bash"]

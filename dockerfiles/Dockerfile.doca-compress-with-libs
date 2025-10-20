@@ -1,0 +1,24 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    wget \
+    gnupg2 \
+    software-properties-common \
+    && rm -rf /var/lib/apt/lists/*
+
+# Add NVIDIA DOCA repository
+RUN wget -qO - https://repo.download.nvidia.com/mellanox/DOCA/GPG-KEY-Mellanox | apt-key add - && \
+    echo "deb [arch=arm64] https://repo.download.nvidia.com/mellanox/DOCA/ubuntu2204/arm64 /" > /etc/apt/sources.list.d/doca.list
+
+RUN apt-get update && apt-get install -y \
+    doca-runtime \
+    pciutils \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY binaries/doca_compress_deflate /usr/local/bin/
+COPY binaries/doca_decompress_deflate /usr/local/bin/
+
+RUN chmod +x /usr/local/bin/doca_* && mkdir -p /data
+
+WORKDIR /usr/local/bin
+CMD ["/bin/bash"]

@@ -1,0 +1,37 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    infiniband-diags \
+    pciutils \
+    net-tools \
+    libibverbs1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy ETH binaries
+COPY binaries/doca_eth_txq_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_eth_txq_batch_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_eth_txq_lso_send_ethernet_frames /usr/local/bin/
+
+RUN chmod +x /usr/local/bin/doca_*
+
+# Create startup script with proper escaping
+RUN echo '#!/bin/bash' > /start-eth.sh && \
+    echo 'echo "DOCA ETH Container Started"' >> /start-eth.sh && \
+    echo 'echo "Available ETH applications:"' >> /start-eth.sh && \
+    echo 'echo "  doca_eth_txq_send_ethernet_frames - Send single ethernet frame"' >> /start-eth.sh && \
+    echo 'echo "  doca_eth_txq_batch_send_ethernet_frames - Send batch of frames"' >> /start-eth.sh && \
+    echo 'echo "  doca_eth_txq_lso_send_ethernet_frames - Send large frames with LSO"' >> /start-eth.sh && \
+    echo 'echo ""' >> /start-eth.sh && \
+    echo 'echo "Usage examples:"' >> /start-eth.sh && \
+    echo 'echo "  doca_eth_txq_send_ethernet_frames -d mlx5_0 -m FF:FF:FF:FF:FF:FF -l 60"' >> /start-eth.sh && \
+    echo 'echo "  doca_eth_txq_batch_send_ethernet_frames -d mlx5_0 -l 60"' >> /start-eth.sh && \
+    echo 'echo ""' >> /start-eth.sh && \
+    echo 'if [ "$1" = "interactive" ]; then' >> /start-eth.sh && \
+    echo '    exec /bin/bash' >> /start-eth.sh && \
+    echo 'else' >> /start-eth.sh && \
+    echo '    exec "$@"' >> /start-eth.sh && \
+    echo 'fi' >> /start-eth.sh && \
+    chmod +x /start-eth.sh
+
+ENTRYPOINT ["/start-eth.sh"]
+CMD ["doca_eth_txq_send_ethernet_frames", "-h"]

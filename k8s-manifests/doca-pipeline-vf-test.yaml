@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doca-pipeline-vf-test
+  namespace: doca-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: doca-pipeline-vf-test
+  template:
+    metadata:
+      labels:
+        app: doca-pipeline-vf-test
+    spec:
+      hostNetwork: true
+      containers:
+      - name: eth-processor
+        image: localhost/doca-eth:working
+        imagePullPolicy: Never
+        command: ["/bin/bash"]
+        args:
+        - "-c"
+        - |
+          echo "Testing VF device availability..."
+          
+          # List available DOCA devices
+          echo "Available network devices:"
+          ls /sys/class/net/ | grep -E "(mlx|enP)"
+          
+          counter=0
+          while true; do
+            echo "=== VF Test Cycle $counter ==="
+            
+            # Test each possible VF device
+            VF_FOUND=false
+            for device in mlx5_2 mlx5_3 mlx5_4 mlx5_5 mlx5_6 mlx5_7 mlx5_8 mlx5_9; do
+              if doca_eth_txq_send_ethernet_frames -d $device -m FF:FF:FF:FF:FF:FF -l 60 > /shared/vf-test-$counter.log 2>&1; then
+                echo "SUCCESS: VF device $device is working"
+                VF_FOUND=true
+                VF_USED=$device
+                break
+              else
+                echo "VF device $device not available"
+              fi
+            done
+            
+            # Use PF if no VF works
+            if [ "$VF_FOUND" = false ]; then
+              echo "No VFs available, using PF mlx5_0"
+              doca_eth_txq_send_ethernet_frames -d mlx5_0 -m FF:FF:FF:FF:FF:FF -l 60 > /shared/vf-test-$counter.log 2>&1
+              VF_USED="mlx5_0 (PF)"
+            fi
+            
+            echo "VF test at $(date), device: $VF_USED, cycle: $counter" > /shared/vf-data-$counter.txt
+            echo "$counter" > /shared/vf-ready
+            
+            counter=$((counter + 1))
+            sleep 20
+          done
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: shared-data
+          mountPath: /shared
+        - name: doca-libs
+          mountPath: /opt/mellanox
+          readOnly: true
+        - name: system-libs
+          mountPath: /lib
+          readOnly: true
+      
+      volumes:
+      - name: shared-data
+        emptyDir: {}
+      - name: doca-libs
+        hostPath:
+          path: /opt/mellanox
+      - name: system-libs
+        hostPath:
+          path: /lib
+      nodeSelector:
+        kubernetes.io/hostname: nv-arm01

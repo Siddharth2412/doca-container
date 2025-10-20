@@ -1,0 +1,25 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    infiniband-diags \
+    pciutils \
+    net-tools \
+    libibverbs1 \
+    libnuma1 \
+    libstdc++6 \
+    python3 \
+    python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy all DOCA binaries
+COPY binaries/doca_eth_txq_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_eth_txq_batch_send_ethernet_frames /usr/local/bin/
+COPY binaries/doca_compress_deflate /usr/local/bin/
+COPY binaries/doca_decompress_deflate /usr/local/bin/
+
+RUN chmod +x /usr/local/bin/doca_*
+
+ENV LD_LIBRARY_PATH="/opt/mellanox/doca/lib/aarch64-linux-gnu:/opt/mellanox/dpdk/lib/aarch64-linux-gnu:/lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu"
+
+WORKDIR /usr/local/bin
+CMD ["/bin/bash"]

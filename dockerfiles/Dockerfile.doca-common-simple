@@ -1,0 +1,11 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    pciutils \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY binaries/doca_pe_polling /usr/local/bin/
+RUN chmod +x /usr/local/bin/doca_*
+
+WORKDIR /usr/local/bin
+CMD ["/bin/bash"]

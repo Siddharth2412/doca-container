@@ -1,0 +1,28 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && apt-get install -y \
+    pciutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy common/DMA binaries
+COPY binaries/doca_pe_polling /usr/local/bin/
+
+RUN chmod +x /usr/local/bin/doca_*
+
+# Create startup script with proper escaping
+RUN echo '#!/bin/bash' > /start-common.sh && \
+    echo 'echo "DOCA Common/DMA Container Started"' >> /start-common.sh && \
+    echo 'echo "Available applications:"' >> /start-common.sh && \
+    echo 'echo "  doca_pe_polling - Progress Engine polling demonstration"' >> /start-common.sh && \
+    echo 'echo ""' >> /start-common.sh && \
+    echo 'echo "This demonstrates DOCA DMA operations and progress engine usage"' >> /start-common.sh && \
+    echo 'echo ""' >> /start-common.sh && \
+    echo 'if [ "$1" = "interactive" ]; then' >> /start-common.sh && \
+    echo '    exec /bin/bash' >> /start-common.sh && \
+    echo 'else' >> /start-common.sh && \
+    echo '    exec "$@"' >> /start-common.sh && \
+    echo 'fi' >> /start-common.sh && \
+    chmod +x /start-common.sh
+
+ENTRYPOINT ["/start-common.sh"]
+CMD ["doca_pe_polling"]
